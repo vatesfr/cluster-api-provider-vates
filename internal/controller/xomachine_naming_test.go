@@ -271,6 +271,7 @@ var _ = Describe("VM naming", func() {
 			mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 			mockLib.EXPECT().VM().Return(mockVM).AnyTimes()
 			mockLib.EXPECT().Task().Return(mockTask).AnyTimes()
+			mockLib.EXPECT().Close().Return(nil).AnyTimes()
 		})
 
 		AfterEach(func() {

@@ -102,6 +102,7 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 		logger.Info("XO credentials not configured, skipping VM provisioning")
 		return ctrl.Result{}, nil
 	}
+	defer closeXOClient(ctx, xoClient)
 
 	deps := bootstrap.Dependencies{
 		Client:        r.Client,
@@ -380,6 +381,7 @@ func (r *XOMachineReconciler) tryFastPath(ctx context.Context, xoMachine *infras
 	if xoClient == nil {
 		return nil, nil
 	}
+	defer closeXOClient(ctx, xoClient)
 
 	vm, fetchErr := xoClient.Client.VM().GetByID(ctx, vmID)
 	if fetchErr != nil {
@@ -415,6 +417,7 @@ func (r *XOMachineReconciler) refreshReadyMachine(ctx context.Context, xoMachine
 	if err != nil || xoClient == nil {
 		return
 	}
+	defer closeXOClient(ctx, xoClient)
 	vmID, err := xok8scommon.GetVMID(*xoMachine.Status.ProviderID)
 	if err != nil {
 		return
@@ -516,6 +519,7 @@ func (r *XOMachineReconciler) reconcileDelete(ctx context.Context, xoMachine *in
 			logger.Info("XO credentials not configured for deletion, removing finalizer")
 			return ctrl.Result{}, r.removeFinalizer(ctx, xoMachine)
 		}
+		defer closeXOClient(ctx, xoClient)
 
 		// A paused or suspended VM cannot release its disks (XCP-ng refuses the
 		// VBD removal with OPERATION_NOT_ALLOWED). Stop it first: the detach
@@ -620,4 +624,14 @@ func (r *XOMachineReconciler) newXOClient(ctx context.Context, xoCreds *xok8scom
 		return r.newClientFunc(ctx, xoCreds)
 	}
 	return NewXOClientFromConfig(ctx, xoCreds)
+}
+
+// closeXOClient releases the connections of an XO client created for one
+// reconcile: the JSON-RPC websocket and the idle HTTP connections. A client
+// cannot be reused across reconciles otherwise, and without Close every
+// reconcile would leak them.
+func closeXOClient(ctx context.Context, xoClient *xok8scommon.XoClient) {
+	if err := xoClient.Client.Close(); err != nil {
+		log.FromContext(ctx).Error(err, "Failed to close XO client")
+	}
 }

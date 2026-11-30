@@ -40,6 +40,8 @@ var _ = Describe("Reconcile", func() {
 		r        *XOMachineReconciler
 		scheme   *runtime.Scheme
 		ctx      context.Context
+		// closedClients counts the XO clients the reconciler closed.
+		closedClients int
 	)
 
 	BeforeEach(func() {
@@ -59,6 +61,11 @@ var _ = Describe("Reconcile", func() {
 		mockLib.EXPECT().VM().Return(mockVM).AnyTimes()
 		mockLib.EXPECT().Task().Return(mockTask).AnyTimes()
 		mockLib.EXPECT().VBD().Return(mockVBD).AnyTimes()
+		closedClients = 0
+		mockLib.EXPECT().Close().DoAndReturn(func() error {
+			closedClients++
+			return nil
+		}).AnyTimes()
 	})
 
 	AfterEach(func() {
@@ -212,11 +219,13 @@ var _ = Describe("Reconcile", func() {
 				},
 			).Build()
 
+			openedClients := 0
 			r = &XOMachineReconciler{
 				Client:  fakeClient,
 				Scheme:  scheme,
 				XoCreds: &xok8scommon.XoConfig{},
 				newClientFunc: func(_ context.Context, _ *xok8scommon.XoConfig) (*xok8scommon.XoClient, error) {
+					openedClients++
 					return &xok8scommon.XoClient{Client: mockLib}, nil
 				},
 			}
@@ -241,6 +250,10 @@ var _ = Describe("Reconcile", func() {
 			Expect(r.Get(ctx, types.NamespacedName{Name: "test", Namespace: "default"}, updated)).To(Succeed())
 			Expect(updated.Status.Addresses).To(HaveLen(1))
 			Expect(updated.Status.Addresses[0].Address).To(Equal("10.30.1.240"))
+			// Every XO client opened by the reconcile is closed, or its
+			// websocket and HTTP connections leak at each reconcile.
+			Expect(openedClients).To(BeNumerically(">", 0))
+			Expect(closedClients).To(Equal(openedClients))
 		})
 
 		It("sets the disk size when DiskSize is set", func() {
