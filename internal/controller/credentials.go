@@ -60,6 +60,7 @@ func NewXOClientFromConfig(ctx context.Context, cfg *xok8scommon.XoConfig) (*xok
 	}
 
 	if err := xoClient.CheckClient(ctx); err != nil {
+		_ = xoClient.Client.Close()
 		return nil, fmt.Errorf("connect to XO: %w", err)
 	}
 
