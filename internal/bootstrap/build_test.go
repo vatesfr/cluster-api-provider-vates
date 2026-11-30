@@ -72,7 +72,7 @@ var _ = Describe("Build", func() {
 
 		mockV1 := NewMockXOClient(ctrl)
 		mockLib := k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 
 		scheme := runtime.NewScheme()
 		Expect(clusterv1.AddToScheme(scheme)).To(Succeed())
@@ -144,7 +144,7 @@ var _ = Describe("Build", func() {
 		defer ctrl.Finish()
 		mockV1 := NewMockXOClient(ctrl)
 		mockLib := k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		mockV1.EXPECT().GetCurrentUser().Return(&xoclient.User{
 			Preferences: xoclient.Preferences{SshKeys: []xoclient.SshKey{{Key: "ssh-rsa AAA test"}}},
 		}, nil)

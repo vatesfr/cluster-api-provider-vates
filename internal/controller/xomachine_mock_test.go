@@ -55,7 +55,7 @@ var _ = Describe("Reconcile", func() {
 		mockTask = NewMockTask(ctrl)
 		mockVBD = NewMockVBD(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		mockLib.EXPECT().VM().Return(mockVM).AnyTimes()
 		mockLib.EXPECT().Task().Return(mockTask).AnyTimes()
 		mockLib.EXPECT().VBD().Return(mockVBD).AnyTimes()
