@@ -30,9 +30,9 @@ func BuildCloudInitWithSSHKeys(ctx context.Context, xoClient *xok8scommon.XoClie
 		return "", nil
 	}
 
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
-		return "", fmt.Errorf("v1 client not available")
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		return "", fmt.Errorf("v1 client not available: %w", err)
 	}
 
 	currentUser, err := v1Client.GetCurrentUser()

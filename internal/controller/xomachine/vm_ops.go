@@ -57,7 +57,12 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 		logger.Info("Set VM memory", "memory", xoMachine.Spec.ResourceSet.Memory, "bytes", memBytes)
 	}
 
-	v1Client := xoClient.Client.V1Client()
+	// The v1 client only serves the VIFs and the disk resize: the VM can still
+	// be created without it.
+	v1Client, v1Err := xoClient.Client.SharedV1Client()
+	if v1Err != nil {
+		logger.Error(v1Err, "V1 client not available, creating the VM without VIFs nor disk resize")
+	}
 	v1Concrete, v1Ok := v1Client.(*xoclient.Client)
 
 	addVIFsToParams(ctx, xoMachine, v1Client, createParams, poolID)
@@ -127,7 +132,11 @@ func SetVMTags(ctx context.Context, c client.Client, xoMachine *infrastructurev1
 	if xoClient == nil {
 		return
 	}
-	v1Client := xoClient.Client.V1Client()
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		log.FromContext(ctx).Error(err, "V1 client not available, cannot tag VM", "id", vmID.String())
+		return
+	}
 	v1Concrete, v1Ok := v1Client.(*xoclient.Client)
 	if !v1Ok || v1Concrete == nil {
 		return
@@ -217,10 +226,15 @@ func addVIFsToParams(ctx context.Context, xoMachine *infrastructurev1beta2.XOMac
 			logger.Error(err, "Failed to resolve network for VM creation", "network", netConfig.Name)
 			continue
 		}
-		device := fmt.Sprintf("%d", i)
+		networkUUID, err := uuid.FromString(networkID)
+		if err != nil {
+			logger.Error(err, "Failed to parse network ID for VM creation", "network", networkID)
+			continue
+		}
+		device := payloads.StringifiedInt(i)
 		createParams.VIFs = append(createParams.VIFs, payloads.VIFParams{
 			Device:  &device,
-			Network: &networkID,
+			Network: &networkUUID,
 		})
 		logger.Info("Adding VIF to VM creation params", "network", networkID, "device", device)
 	}
@@ -703,9 +717,9 @@ func ResolveVMIP(ctx context.Context, xoClient *xok8scommon.XoClient, vm *payloa
 		return vmIP
 	}
 
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
-		logger.Info("V1 client not available, cannot resolve IP via V1 API", "id", vm.ID.String())
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		logger.Info("V1 client not available, cannot resolve IP via V1 API", "id", vm.ID.String(), "error", err)
 		return vmIP
 	}
 
@@ -768,8 +782,8 @@ func ResolveVMIPNow(xoClient *xok8scommon.XoClient, vm *payloads.VM) string {
 	if nodeIPv4(vm.MainIpAddress) {
 		return vm.MainIpAddress
 	}
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
 		return ""
 	}
 	v1VM, err := v1Client.GetVm(xoclient.Vm{Id: vm.ID.String()})
@@ -824,9 +838,9 @@ func ManageVIFs(ctx context.Context, xoClient *xok8scommon.XoClient, xoMachine *
 	}
 
 	logger := log.FromContext(ctx)
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
-		return fmt.Errorf("v1 client not available (V1Client returned nil)")
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		return fmt.Errorf("v1 client not available: %w", err)
 	}
 	v1VM := &xoclient.Vm{Id: vm.ID.String()}
 

@@ -27,7 +27,7 @@ var _ = Describe("ManageVIFs", func() {
 		ctrl = gomock.NewController(GinkgoT())
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 	})
 
 	AfterEach(func() {
@@ -84,7 +84,7 @@ var _ = Describe("ResolveVMIP", func() {
 		ctrl = gomock.NewController(GinkgoT())
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 	})
 
 	AfterEach(func() {
