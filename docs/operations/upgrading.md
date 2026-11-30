@@ -105,6 +105,16 @@ Three more changes:
     management cluster. See [Releasing](releasing.md) for how the notes are
     produced.
 
+### Addons: the CCM token moves to a Secret
+
+The Xen Orchestra CCM manifest now lives in a `Secret` of type
+`addons.cluster.x-k8s.io/resource-set`; the `ConfigMap` left by an earlier
+release is deleted on upgrade. The manager's ClusterRole gains
+create/update/patch/delete on `Secret`s, so the provider must be upgraded with
+`clusterctl upgrade apply --infrastructure vates` (or by applying the new
+components), not by changing the image alone. The CSI and CNI addons carry no
+credentials and stay in `ConfigMap`s.
+
 ## Upgrading a cluster's Kubernetes version
 
 The provider does **not** choose the Kubernetes version. With kubeadm it comes

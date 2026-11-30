@@ -3,8 +3,8 @@ name: vates-capi
 description: A Helm chart to distribute vates-capi
 type: application
 
-version: 1.1.0-rc6
-appVersion: "v1.1.0-rc6"
+version: 1.1.0-rc7
+appVersion: "v1.1.0-rc7"
 
 keywords:
   - kubernetes
