@@ -387,6 +387,8 @@ metadata:
     app.kubernetes.io/component: plugin
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: csi-xenorchestra-controller
@@ -527,6 +529,7 @@ spec:
             - "--v=5"
             - "--csi-address=/csi/csi.sock"
             - "--http-endpoint=:29607"
+            - "--timeout=5m"
           imagePullPolicy: "IfNotPresent"
           livenessProbe:
             failureThreshold: 1

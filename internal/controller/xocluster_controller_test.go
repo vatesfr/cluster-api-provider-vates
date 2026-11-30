@@ -383,7 +383,7 @@ var _ = Describe("addons", func() {
 		// The objects of the rendered CSI manifest, by kind and name
 		csiObjects := func() map[string]map[string]any {
 			Expect(r.reconcileAddons(ctx, &infrastructurev1beta2.XOCluster{
-				ObjectMeta: metav1.ObjectMeta{Name: "my-cluster", Namespace: "default"},
+				ObjectMeta: metav1.ObjectMeta{Name: "my-cluster", Namespace: "default", UID: "xocluster-uid"},
 			}, cluster, &xok8scommon.XoConfig{URL: "https://xo.test", Token: "tok"})).To(Succeed())
 			cm := &corev1.ConfigMap{}
 			Expect(r.Get(ctx, types.NamespacedName{Namespace: "default", Name: "csi-manifests-my-cluster"}, cm)).To(Succeed())
@@ -434,6 +434,25 @@ var _ = Describe("addons", func() {
 				names = append(names, c.(map[string]any)["name"].(string))
 			}
 			Expect(names).To(ContainElement("csi-resizer"))
+		})
+
+		It("recreates the controller and lets the resizer wait for a VDI migration", func() {
+			objects := csiObjects()
+			spec := objects["Deployment/csi-xenorchestra-controller"]["spec"].(map[string]any)
+			strategy := spec["strategy"].(map[string]any)
+			Expect(strategy["type"]).To(Equal("Recreate"))
+
+			pod := spec["template"].(map[string]any)["spec"].(map[string]any)
+			containers := pod["containers"].([]any)
+			var resizer map[string]any
+			for _, c := range containers {
+				container := c.(map[string]any)
+				if container["name"] == "csi-resizer" {
+					resizer = container
+				}
+			}
+			Expect(resizer).NotTo(BeNil())
+			Expect(resizer["args"]).To(ContainElement("--timeout=5m"))
 		})
 	})
 })
