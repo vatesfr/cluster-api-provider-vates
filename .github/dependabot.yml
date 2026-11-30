@@ -1,0 +1,54 @@
+# Dependency updates.
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Commit messages follow conventional commits so that the "PR labels" workflow
+# can label the pull requests (see .github/workflows/pr-labels.yml).
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    labels: []
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Kubernetes libraries move together with Cluster API and controller-runtime.
+      kubernetes:
+        patterns:
+          - "k8s.io/*"
+          - "sigs.k8s.io/*"
+      vates:
+        patterns:
+          - "github.com/vatesfr/*"
+      go-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # Minor bumps of these modules must stay aligned with the Cluster API
+      # release in use: upgrade them by hand, together.
+      - dependency-name: "k8s.io/*"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "sigs.k8s.io/*"
+        update-types: ["version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels: []
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directory: /docs
+    schedule:
+      interval: monthly
+    labels: []
+    commit-message:
+      prefix: "docs(deps)"
