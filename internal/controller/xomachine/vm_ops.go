@@ -36,15 +36,16 @@ type DuplicateNameFunc func(vmName string, count int)
 // CreateVM creates the machine's VM, or adopts the one an interrupted create
 // left behind. Xen Orchestra does not enforce unique names: when other VMs
 // already carry vmName, the VM is created anyway and onDuplicateName, when not
-// nil, is called so the caller can warn about it.
-func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClient, xoMachine *infrastructurev1beta2.XOMachine, poolID uuid.UUID, templateID uuid.UUID, cloudConfig string, networkConfig *string, vmName string, providerName string, onDuplicateName DuplicateNameFunc) (*payloads.VM, error) {
+// nil, is called so the caller can warn about it. hostID, when not nil, is the
+// host of the machine's failure domain: the affinity host of the VM.
+func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClient, xoMachine *infrastructurev1beta2.XOMachine, poolID uuid.UUID, templateID uuid.UUID, cloudConfig string, networkConfig *string, vmName string, providerName string, hostID *uuid.UUID, onDuplicateName DuplicateNameFunc) (*payloads.VM, error) {
 	logger := log.FromContext(ctx)
 
 	// The unique marker this provider writes into the VM at creation. It is
 	// what a retry uses to recognize a VM a failed create left behind: a name
 	// label is NOT unique in Xen Orchestra and can only narrow a search.
 	marker := vmMarker(xoMachine)
-	createParams := buildCreateParams(templateID, vmName, cloudConfig, networkConfig, marker)
+	createParams := buildCreateParams(templateID, vmName, cloudConfig, networkConfig, marker, hostID)
 
 	if xoMachine.Spec.ResourceSet != nil && xoMachine.Spec.ResourceSet.Memory != "" {
 		memQty, err := resource.ParseQuantity(xoMachine.Spec.ResourceSet.Memory)
@@ -189,7 +190,7 @@ func vmTags(xoMachine *infrastructurev1beta2.XOMachine, providerName string, clu
 	return tags
 }
 
-func buildCreateParams(templateID uuid.UUID, vmName string, cloudConfig string, networkConfig *string, marker string) *payloads.CreateVMParams {
+func buildCreateParams(templateID uuid.UUID, vmName string, cloudConfig string, networkConfig *string, marker string, hostID *uuid.UUID) *payloads.CreateVMParams {
 	createParams := &payloads.CreateVMParams{
 		NameLabel: vmName,
 		// The marker is set HERE, in the same call that creates the VM, so it
@@ -202,6 +203,11 @@ func buildCreateParams(templateID uuid.UUID, vmName string, cloudConfig string, 
 		Clone:           ptr.To(true),
 		CloudConfig:     ptr.To(cloudConfig),
 		NetworkConfig:   networkConfig,
+	}
+	// The host of the machine's failure domain. Xen Orchestra keeps it as the
+	// VM's affinity host: a start without an explicit host prefers it.
+	if hostID != nil {
+		createParams.Affinity = ptr.To(hostID.String())
 	}
 	return createParams
 }
@@ -642,13 +648,19 @@ func LookupExistingVM(ctx context.Context, c client.Client, xoClient *xok8scommo
 
 // StartVM starts the VM if it is not already running. It waits for the start
 // task to complete and returns the updated VM, a boolean indicating whether
-// the VM was started by this call, and any error.
-func StartVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClient, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM) (*payloads.VM, bool, error) {
+// the VM was started by this call, and any error. hostID, when not nil, is
+// the host the VM must start on (the host of the machine's failure domain):
+// the start fails if that host cannot run it. When nil, Xen Orchestra
+// chooses the host, preferring the VM's affinity host.
+func StartVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClient, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM, hostID *uuid.UUID) (*payloads.VM, bool, error) {
 	logger := log.FromContext(ctx)
 	vmWasStarted := false
 
 	if vm.PowerState != payloads.PowerStateRunning {
-		taskID, err := xoClient.Client.VM().Start(ctx, vm.ID, nil)
+		if hostID != nil {
+			logger.Info("Starting VM on the host of its failure domain", "id", vm.ID.String(), "host", hostID.String())
+		}
+		taskID, err := xoClient.Client.VM().Start(ctx, vm.ID, hostID)
 		if err != nil {
 			if isUnmarshalError(err) {
 				logger.Info("VM start issued (unmarshal from old API), checking state", "id", vm.ID.String())
@@ -871,12 +883,13 @@ func ManageVIFs(ctx context.Context, xoClient *xok8scommon.XoClient, xoMachine *
 }
 
 // WaitForVMReady waits for a recently-created or -started VM to become ready.
-// It starts the VM if needed, resolves the IP, applies a stabilization delay
-// when appropriate, manages VIFs, and marks the machine as Ready.
-func WaitForVMReady(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClient, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM) (reconcile.Result, error) {
+// It starts the VM if needed (on hostID when not nil, see StartVM), resolves
+// the IP, applies a stabilization delay when appropriate, manages VIFs, and
+// marks the machine as Ready.
+func WaitForVMReady(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClient, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM, hostID *uuid.UUID) (reconcile.Result, error) {
 	logger := log.FromContext(ctx)
 
-	vm, _, err := StartVM(ctx, c, xoClient, xoMachine, vm)
+	vm, _, err := StartVM(ctx, c, xoClient, xoMachine, vm, hostID)
 	if err != nil {
 		return reconcile.Result{}, err
 	}

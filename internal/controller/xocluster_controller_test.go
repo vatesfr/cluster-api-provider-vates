@@ -605,3 +605,20 @@ var _ = Describe("Cilium CNI addon", func() {
 		})
 	})
 })
+
+var _ = Describe("failureDomainsStatus", func() {
+	It("has no failure domains when the spec has none", func() {
+		Expect(failureDomainsStatus(nil)).To(BeNil())
+	})
+
+	It("publishes each domain with its host, for control planes by default", func() {
+		status := failureDomainsStatus([]infrastructurev1beta2.XOFailureDomain{
+			{Name: "host-a", HostID: "6b2f0c5e-0000-0000-0000-000000000001"},
+			{Name: "host-b", HostName: "xcp-2", ControlPlane: ptr.To(false)},
+		})
+		Expect(status).To(Equal([]clusterv1.FailureDomain{
+			{Name: "host-a", ControlPlane: ptr.To(true), Attributes: map[string]string{"hostID": "6b2f0c5e-0000-0000-0000-000000000001"}},
+			{Name: "host-b", ControlPlane: ptr.To(false), Attributes: map[string]string{"hostName": "xcp-2"}},
+		}))
+	})
+})

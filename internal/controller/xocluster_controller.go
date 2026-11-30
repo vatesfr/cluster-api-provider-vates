@@ -15,6 +15,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 
 	addonsv1 "sigs.k8s.io/cluster-api/api/addons/v1beta2" // ClusterResourceSet
 
@@ -151,6 +152,9 @@ func (r *XOClusterReconciler) reconcileNormal(ctx context.Context, xoCluster *in
 			}
 		}
 	}
+
+	// The failure domains, for Cluster API to spread the machines over them.
+	xoCluster.Status.FailureDomains = failureDomainsStatus(xoCluster.Spec.FailureDomains)
 
 	if !needsRequeue {
 		xoCluster.Status.Ready = true
@@ -471,6 +475,34 @@ type ciliumManifestData struct {
 
 // isTalosCluster reports whether the cluster is managed by the Talos control
 // plane provider.
+// failureDomainsStatus returns the failure domains of the spec as Cluster API
+// reads them (status.failureDomains, Cluster API contract): nil when the spec
+// has none. The host of each domain is in its attributes; whether it exists is
+// checked when a machine is placed in it (xomachine.FailureDomainHost).
+func failureDomainsStatus(domains []infrastructurev1beta2.XOFailureDomain) []clusterv1.FailureDomain {
+	if len(domains) == 0 {
+		return nil
+	}
+	status := make([]clusterv1.FailureDomain, 0, len(domains))
+	for _, domain := range domains {
+		attributes := map[string]string{}
+		if domain.HostID != "" {
+			attributes["hostID"] = domain.HostID
+		}
+		if domain.HostName != "" {
+			attributes["hostName"] = domain.HostName
+		}
+		status = append(status, clusterv1.FailureDomain{
+			Name: domain.Name,
+			// the API defaults it to true: an object written without the
+			// default (a test, an old CRD) is suitable for control planes too
+			ControlPlane: ptr.To(ptr.Deref(domain.ControlPlane, true)),
+			Attributes:   attributes,
+		})
+	}
+	return status
+}
+
 func isTalosCluster(cluster *clusterv1.Cluster) bool {
 	return cluster.Spec.ControlPlaneRef.Kind == talosControlPlaneKind
 }

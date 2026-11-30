@@ -218,6 +218,13 @@ type XOMachineStatus struct {
 	// +optional
 	Addresses []corev1.NodeAddress `json:"addresses,omitempty"`
 
+	// FailureDomain is the failure domain the VM was placed in (the
+	// spec.failureDomain of the owner Machine): its host, of the XOCluster
+	// spec.failureDomains, is the affinity host of the VM.
+	// NOTE: This field is part of the Cluster API contract.
+	// +optional
+	FailureDomain string `json:"failureDomain,omitempty"`
+
 	// Initialization provides observations of the XOMachine initialization process.
 	// NOTE: This field is part of the Cluster API contract and is used to orchestrate provisioning.
 	// +optional
