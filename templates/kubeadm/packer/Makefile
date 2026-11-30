@@ -14,7 +14,7 @@ K8S_VERSION ?= 1.36.1
 # proxy and checked against the checksum database, and the binary records the
 # exact module version (`go version -m console/bin/vates-console`).
 VATES_KUBE_OS_MODULE = github.com/vatesfr/vates-kube-os
-VATES_KUBE_OS_VERSION ?= v0.0.0-20261029122014-cf180b5256b7
+VATES_KUBE_OS_VERSION ?= v0.0.0-20261130103839-d14c5d257a9a
 CONSOLE_BIN = console/bin/vates-console
 CONSOLE_LOGO = console/bin/assets/vates-name-baseline-white.png
 
