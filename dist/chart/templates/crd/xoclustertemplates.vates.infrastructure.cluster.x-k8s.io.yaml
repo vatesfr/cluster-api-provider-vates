@@ -185,6 +185,65 @@ spec:
                         enum:
                         - kube-vip
                         type: string
+                      failureDomains:
+                        description: |-
+                          FailureDomains are the failure domains of the cluster, one Xen
+                          Orchestra host each, published in status.failureDomains for Cluster API
+                          to spread the machines over them: a control plane provider places each
+                          control plane machine in a domain (the one with the fewest machines for
+                          KubeadmControlPlane and TalosControlPlane), a MachineDeployment in the
+                          domain of its spec.template.spec.failureDomain.
+
+                          The VM of a machine placed in a domain gets the host of the domain as
+                          affinity host, and its first start is on that host: it fails, rather
+                          than running elsewhere, when the host cannot run it (halted, in
+                          maintenance, not enough memory). A later start (a halted VM restarted by
+                          the controller) prefers the affinity host but may run elsewhere. The
+                          hosts must belong to the pool of the machines and reach the storage of
+                          their disks (a shared SR). Nothing moves a VM back to its host after a
+                          migration.
+
+                          When unset, the cluster has no failure domains, the failureDomain of a
+                          machine is ignored and Xen Orchestra chooses the host of each VM.
+                        items:
+                          description: 'XOFailureDomain is a failure domain of the
+                            cluster: a Xen Orchestra host.'
+                          properties:
+                            controlPlane:
+                              default: true
+                              description: |-
+                                ControlPlane tells whether control plane machines may be placed in
+                                this domain. Defaults to true.
+                              type: boolean
+                            hostID:
+                              description: HostID is the UUID of the host.
+                              minLength: 1
+                              type: string
+                            hostName:
+                              description: |-
+                                HostName is the name label of the host (alternative to HostID). It must
+                                be unique in the pool of the machines.
+                              minLength: 1
+                              type: string
+                            name:
+                              description: |-
+                                Name is the name of the failure domain, the value of the
+                                spec.failureDomain of the Machines placed in it.
+                              maxLength: 256
+                              minLength: 1
+                              type: string
+                          required:
+                          - name
+                          type: object
+                          x-kubernetes-validations:
+                          - message: exactly one of hostID and hostName must be set
+                            rule: has(self.hostID) != has(self.hostName)
+                        maxItems: 100
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-map-keys:
+                        - name
+                        x-kubernetes-list-type: map
                       identityRef:
                         description: |-
                           IdentityRef is a reference to a Secret containing XO credentials.
