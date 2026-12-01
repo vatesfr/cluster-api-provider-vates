@@ -268,9 +268,10 @@ var _ = Describe("VM naming", func() {
 			mockVM = k8smocks.NewMockVM(mockCtrl)
 			mockTask = NewMockTask(mockCtrl)
 			mockLib = k8smocks.NewMockLibrary(mockCtrl)
-			mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+			mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 			mockLib.EXPECT().VM().Return(mockVM).AnyTimes()
 			mockLib.EXPECT().Task().Return(mockTask).AnyTimes()
+			mockLib.EXPECT().Close().Return(nil).AnyTimes()
 		})
 
 		AfterEach(func() {

@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -69,7 +70,7 @@ var _ = Describe("BuildCloudInitWithSSHKeys", func() {
 		ctrl = gomock.NewController(GinkgoT())
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 	})
 
 	AfterEach(func() {
@@ -125,13 +126,13 @@ var _ = Describe("BuildCloudInitWithSSHKeys", func() {
 		Expect(out).To(ContainSubstring("ssh-ed25519"))
 	})
 
-	It("returns an error when V1Client is nil", func() {
+	It("returns an error when the v1 client cannot be opened", func() {
 		mockLib2 := k8smocks.NewMockLibrary(ctrl)
-		mockLib2.EXPECT().V1Client().Return(nil)
+		mockLib2.EXPECT().SharedV1Client().Return(nil, errors.New("connection refused"))
 
 		_, err := BuildCloudInitWithSSHKeys(context.Background(),
 			&xok8scommon.XoClient{Client: mockLib2},
 			nil, true)
-		Expect(err).To(HaveOccurred())
+		Expect(err).To(MatchError(ContainSubstring("connection refused")))
 	})
 })

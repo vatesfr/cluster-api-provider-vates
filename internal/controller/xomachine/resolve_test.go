@@ -87,7 +87,7 @@ var _ = Describe("ResolvePoolID", func() {
 		ctx = context.Background()
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		xo = &xok8scommon.XoClient{Client: mockLib}
 	})
 
@@ -150,7 +150,7 @@ var _ = Describe("ResolveTemplateID", func() {
 		ctx = context.Background()
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		xo = &xok8scommon.XoClient{Client: mockLib}
 	})
 

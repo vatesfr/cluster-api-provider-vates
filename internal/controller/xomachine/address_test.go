@@ -170,7 +170,7 @@ func TestResolveVMIPNow(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			mockV1 := NewMockXOClient(ctrl)
 			mockLib := k8smocks.NewMockLibrary(ctrl)
-			mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+			mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 			mockV1.EXPECT().GetVm(gomock.Any()).Return(tt.v1VM, tt.v1Err).AnyTimes()
 
 			vm := &payloads.VM{ID: uuid.Must(uuid.NewV4()), MainIpAddress: tt.mainIP}
