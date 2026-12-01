@@ -18,6 +18,7 @@ you create a `Cluster` whose `spec.infrastructureRef` points at it.
 | `tags` | `[]string` | — | Extra XO tags applied to every VM of the cluster (max 64). Additive: removing a tag does not strip it from existing VMs. |
 | `vmNaming` | `VMNamingSpec` | `<DISTRIBUTION>-<cluster>-<ROLE>-<ID>` | VM names in Xen Orchestra. See [VM naming](../../guides/vm-naming.md). |
 | `addons` | `AddonsSpec` | CCM + CSI on, no CNI | What the provider installs into the workload cluster. |
+| `failureDomains` | `[]XOFailureDomain` | — | One Xen Orchestra host each: Cluster API spreads the machines over them. See [Failure domains](../../guides/failure-domains.md). |
 
 ### `controlPlaneEndpoint`
 
@@ -44,6 +45,19 @@ The prefixes are taken verbatim: include the separator before the ID.
 
 A VM is named once, when it is created: changing `vmNaming` renames no existing
 VM and rolls out no machine. See [VM naming](../../guides/vm-naming.md).
+
+### `failureDomains`
+
+Each VM placed in a domain is created with its host as affinity host and
+first started on it: the start fails, rather than running elsewhere, when the
+host cannot run it. Without `failureDomains`, the `failureDomain` of a machine
+is ignored. See [Failure domains](../../guides/failure-domains.md).
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `name` | `string` | — | **Required**. The name of the domain, the `spec.failureDomain` of the `Machine`s placed in it. |
+| `hostID` / `hostName` | `string` | — | The host: its UUID, or its name label, unique in the pool. Exactly one of them. |
+| `controlPlane` | `*bool` | `true` | Whether control plane machines may be placed in this domain. |
 
 ### `addons`
 
@@ -93,6 +107,7 @@ already running.
 |---|---|---|
 | `ready` | `bool` | The cluster infrastructure is ready. |
 | `controlPlaneEndpoint` | `APIEndpoint` | The endpoint once discovered. |
+| `failureDomains` | `[]FailureDomain` | The domains of `spec.failureDomains`, for Cluster API (the host in the attributes `hostID` or `hostName`). |
 | `initialization.provisioned` | `bool` | Part of the CAPI contract; drives provisioning order. |
 | `failureReason` / `failureMessage` | `*string` | Set on terminal failure. |
 | `conditions` | `[]metav1.Condition` | Standard conditions. |

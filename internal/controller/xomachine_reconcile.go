@@ -158,19 +158,18 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 		return ctrl.Result{}, err
 	}
 
+	// The host of the machine's failure domain: the VM is created with that
+	// host as affinity host and first started on it.
+	hostID, err := r.placement(ctx, xoMachine, bsResult, xoClient, poolID)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
 	var vm *payloads.VM
 	if xoMachine.Status.ProviderID != nil && *xoMachine.Status.ProviderID != "" {
-		vmID, parseErr := xok8scommon.GetVMID(*xoMachine.Status.ProviderID)
-		if parseErr != nil {
-			logger.Error(parseErr, "Failed to parse existing providerID")
-			if updateErr := xomachine.UpdateCondition(ctx, r.Client, xoMachine, metav1.ConditionFalse, "InvalidProviderID", parseErr.Error()); updateErr != nil {
-				logger.Error(updateErr, "Failed to update condition")
-			}
-			return ctrl.Result{}, parseErr
-		}
-		vm, err = xomachine.LookupExistingVM(ctx, r.Client, xoClient, xoMachine, vmID)
+		vm, err = r.lookupVM(ctx, xoMachine, xoClient)
 	} else {
-		vm, err = r.createVM(ctx, xoMachine, bsResult, xoClient, poolID, templateID, cloudConfig, networkConfig)
+		vm, err = r.createVM(ctx, xoMachine, bsResult, xoClient, poolID, templateID, cloudConfig, networkConfig, hostID)
 	}
 	if err != nil {
 		return ctrl.Result{}, err
@@ -179,7 +178,7 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 	xomachine.SetVMTags(ctx, r.Client, xoMachine, vm.ID, xoClient, xoMachine.Spec.BootstrapProvider)
 
 	if !xoMachine.Status.Ready {
-		result, waitErr := xomachine.WaitForVMReady(ctx, r.Client, xoClient, xoMachine, vm)
+		result, waitErr := xomachine.WaitForVMReady(ctx, r.Client, xoClient, xoMachine, vm, hostID)
 		if waitErr != nil || !result.IsZero() {
 			return result, waitErr
 		}
@@ -236,17 +235,59 @@ func bootstrapBehavior(xoMachine *infrastructurev1beta2.XOMachine) bootstrap.Beh
 // the name does not prevent the creation -- Xen Orchestra does not enforce
 // unique names -- but is reported as a Warning event.
 func (r *XOMachineReconciler) createVM(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine, bsResult bootstrap.ResolveBootstrapDataResult,
-	xoClient *xok8scommon.XoClient, poolID, templateID uuid.UUID, cloudConfig string, networkConfig *string) (*payloads.VM, error) {
+	xoClient *xok8scommon.XoClient, poolID, templateID uuid.UUID, cloudConfig string, networkConfig *string, hostID *uuid.UUID) (*payloads.VM, error) {
 	vmName, err := r.resolveVMName(ctx, xoMachine, bsResult)
 	if err != nil {
 		return nil, err
 	}
-	return xomachine.CreateVM(ctx, r.Client, xoClient, xoMachine, poolID, templateID, cloudConfig, networkConfig, vmName, xoMachine.Spec.BootstrapProvider,
+	return xomachine.CreateVM(ctx, r.Client, xoClient, xoMachine, poolID, templateID, cloudConfig, networkConfig, vmName, xoMachine.Spec.BootstrapProvider, hostID,
 		func(vmName string, count int) {
 			log.FromContext(ctx).Info("Creating VM although other VMs already have its name", "vmName", vmName, "count", count)
 			r.warn(xoMachine, "DuplicateVMName", "CreateVM",
 				"%d other VM(s) in Xen Orchestra are already named %q; the VM is created anyway", count, vmName)
 		})
+}
+
+// lookupVM returns the VM of the machine's providerID.
+func (r *XOMachineReconciler) lookupVM(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine, xoClient *xok8scommon.XoClient) (*payloads.VM, error) {
+	vmID, err := xok8scommon.GetVMID(*xoMachine.Status.ProviderID)
+	if err != nil {
+		log.FromContext(ctx).Error(err, "Failed to parse existing providerID")
+		if updateErr := xomachine.UpdateCondition(ctx, r.Client, xoMachine, metav1.ConditionFalse, "InvalidProviderID", err.Error()); updateErr != nil {
+			log.FromContext(ctx).Error(updateErr, "Failed to update condition")
+		}
+		return nil, err
+	}
+	return xomachine.LookupExistingVM(ctx, r.Client, xoClient, xoMachine, vmID)
+}
+
+// placement returns the host of the machine's failure domain (see
+// xomachine.FailureDomainHost), nil when the machine has none or its VM is
+// already ready, and records the domain in status.failureDomain (Cluster API
+// contract). A domain that cannot be resolved stops the reconcile: the VM is
+// not created anywhere else.
+func (r *XOMachineReconciler) placement(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine, bsResult bootstrap.ResolveBootstrapDataResult,
+	xoClient *xok8scommon.XoClient, poolID uuid.UUID) (*uuid.UUID, error) {
+	// once ready, the VM is never created nor first started again: a domain
+	// removed from the XOCluster since does not stop its reconcile
+	if xoMachine.Status.Ready {
+		return nil, nil
+	}
+	hostID, err := xomachine.FailureDomainHost(ctx, r.Client, xoClient, xoMachine, bsResult.Machine, poolID)
+	if err != nil {
+		return nil, xomachine.WithConditionUpdate(ctx, r.Client, xoMachine, err, metav1.ConditionFalse, "FailureDomainUnresolved")
+	}
+
+	domain := xomachine.MachineFailureDomain(xoMachine, bsResult.Machine)
+	if hostID != nil && xoMachine.Status.FailureDomain != domain {
+		xoMachine.Status.FailureDomain = domain
+		if err := r.Status().Update(ctx, xoMachine); err != nil {
+			log.FromContext(ctx).Error(err, "Failed to record the failure domain", "failureDomain", domain)
+			return nil, err
+		}
+		log.FromContext(ctx).Info("Placed in failure domain", "failureDomain", domain, "host", hostID.String())
+	}
+	return hostID, nil
 }
 
 // resolveVMName returns the name of the VM to create.
@@ -448,8 +489,11 @@ func (r *XOMachineReconciler) reconcileExistingVM(ctx context.Context, xoMachine
 		return ctrl.Result{}, nil
 	}
 
+	// No explicit host: a VM restarted here has already run, Xen Orchestra
+	// starts it on its affinity host (the host of its failure domain) when it
+	// can, elsewhere otherwise.
 	var err error
-	vm, _, err = xomachine.StartVM(ctx, r.Client, xoClient, xoMachine, vm)
+	vm, _, err = xomachine.StartVM(ctx, r.Client, xoClient, xoMachine, vm, nil)
 	if err != nil {
 		return ctrl.Result{}, err
 	}

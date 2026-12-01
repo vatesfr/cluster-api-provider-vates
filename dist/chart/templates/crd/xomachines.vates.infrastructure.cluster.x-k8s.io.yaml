@@ -364,6 +364,13 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              failureDomain:
+                description: |-
+                  FailureDomain is the failure domain the VM was placed in (the
+                  spec.failureDomain of the owner Machine): its host, of the XOCluster
+                  spec.failureDomains, is the affinity host of the VM.
+                  NOTE: This field is part of the Cluster API contract.
+                type: string
               failureMessage:
                 description: FailureMessage is the detailed error message (if any).
                 type: string

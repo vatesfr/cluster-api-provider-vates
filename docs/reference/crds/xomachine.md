@@ -17,7 +17,7 @@ through `XOMachineTemplate`.
 | `templateID` / `templateName` | `string` | VM template to clone. |
 | `networkConfig` | `NetworkConfig` | Interfaces, IP filtering, and guest network config. |
 | `resourceSet` | `ResourceSet` | vCPUs, memory, disk. |
-| `failureDomain` | `*string` | Failure domain this machine belongs to. |
+| `failureDomain` | `*string` | **Deprecated** (Cluster API v1beta1 contract): the failure domain is the `spec.failureDomain` of the owner `Machine`; this one is only read when the `Machine` has none. See [Failure domains](../../guides/failure-domains.md). |
 | `tags` | `[]string` | Extra XO tags for this VM (max 64), on top of the identifying tags the controller adds. Additive: removing a tag does not strip it from an existing VM. |
 | `bootstrapProvider` | `string` | **Observability only.** Applied as a `bootstrap:<name>` tag on the VM. Does not change behavior. |
 | `bootstrap` | `BootstrapBehavior` | What to *do* with the bootstrap payload. See [Bootstrap payload](../bootstrap.md). |
@@ -57,6 +57,7 @@ Leaving `bootstrap` unset is the same as `format: passthrough`.
 | `vmName` | `string` | The VM's name in Xen Orchestra, recorded before the VM is created and never changed afterwards. See [VM naming](../../guides/vm-naming.md). |
 | `providerID` | `*string` | The VM's Xen Orchestra provider ID. |
 | `addresses` | `[]corev1.NodeAddress` | The VM's addresses, read through the guest agent. |
+| `failureDomain` | `string` | The failure domain the VM was placed in: its host is the VM's affinity host. |
 | `initialization.provisioned` | `bool` | Part of the CAPI contract. |
 | `failureReason` / `failureMessage` | `*string` | Set on terminal failure. |
 | `conditions` | `[]metav1.Condition` | Standard conditions. |

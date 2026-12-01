@@ -3,6 +3,7 @@ package v1beta2
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 )
 
 // XOClusterSpec defines the desired state of a Xen Orchestra cluster.
@@ -65,6 +66,59 @@ type XOClusterSpec struct {
 	// no CNI.
 	// +optional
 	Addons *AddonsSpec `json:"addons,omitempty"`
+
+	// FailureDomains are the failure domains of the cluster, one Xen
+	// Orchestra host each, published in status.failureDomains for Cluster API
+	// to spread the machines over them: a control plane provider places each
+	// control plane machine in a domain (the one with the fewest machines for
+	// KubeadmControlPlane and TalosControlPlane), a MachineDeployment in the
+	// domain of its spec.template.spec.failureDomain.
+	//
+	// The VM of a machine placed in a domain gets the host of the domain as
+	// affinity host, and its first start is on that host: it fails, rather
+	// than running elsewhere, when the host cannot run it (halted, in
+	// maintenance, not enough memory). A later start (a halted VM restarted by
+	// the controller) prefers the affinity host but may run elsewhere. The
+	// hosts must belong to the pool of the machines and reach the storage of
+	// their disks (a shared SR). Nothing moves a VM back to its host after a
+	// migration.
+	//
+	// When unset, the cluster has no failure domains, the failureDomain of a
+	// machine is ignored and Xen Orchestra chooses the host of each VM.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=100
+	FailureDomains []XOFailureDomain `json:"failureDomains,omitempty"`
+}
+
+// XOFailureDomain is a failure domain of the cluster: a Xen Orchestra host.
+// +kubebuilder:validation:XValidation:rule="has(self.hostID) != has(self.hostName)",message="exactly one of hostID and hostName must be set"
+type XOFailureDomain struct {
+	// Name is the name of the failure domain, the value of the
+	// spec.failureDomain of the Machines placed in it.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	Name string `json:"name"`
+
+	// HostID is the UUID of the host.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	HostID string `json:"hostID,omitempty"`
+
+	// HostName is the name label of the host (alternative to HostID). It must
+	// be unique in the pool of the machines.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	HostName string `json:"hostName,omitempty"`
+
+	// ControlPlane tells whether control plane machines may be placed in
+	// this domain. Defaults to true.
+	// +optional
+	// +kubebuilder:default=true
+	ControlPlane *bool `json:"controlPlane,omitempty"`
 }
 
 // VMNamingSpec sets the VM names of a cluster. The name of a VM is its role's
@@ -229,6 +283,17 @@ type XOClusterStatus struct {
 	// FailureMessage is the detailed error message (if any).
 	// +optional
 	FailureMessage *string `json:"failureMessage,omitempty"`
+
+	// FailureDomains are the failure domains of spec.failureDomains, as
+	// Cluster API reads them: the attributes hostID or hostName give the host
+	// of each one.
+	// NOTE: This field is part of the Cluster API contract.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=100
+	FailureDomains []clusterv1.FailureDomain `json:"failureDomains,omitempty"`
 
 	// Conditions represent the current state of the XOCluster resource.
 	// +listType=map
