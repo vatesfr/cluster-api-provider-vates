@@ -69,13 +69,8 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 		return ctrl.Result{}, err
 	}
 
-	if restoreProviderID(xoMachine) {
-		logger.Info("Restored the providerID from spec: the status was lost (clusterctl move, restore), the existing VM is looked up, never created again",
-			"providerID", *xoMachine.Status.ProviderID)
-		if err := r.Status().Update(ctx, xoMachine); err != nil {
-			logger.Error(err, "Failed to restore the providerID in status")
-			return ctrl.Result{}, err
-		}
+	if err := r.persistRestoredProviderID(ctx, xoMachine); err != nil {
+		return ctrl.Result{}, err
 	}
 
 	if result, err := r.tryFastPath(ctx, xoMachine); result != nil {
@@ -376,6 +371,22 @@ func restoreProviderID(xoMachine *infrastructurev1beta2.XOMachine) bool {
 	providerID := *xoMachine.Spec.ProviderID
 	xoMachine.Status.ProviderID = &providerID
 	return true
+}
+
+// persistRestoredProviderID restores status.providerID from spec.providerID
+// (restoreProviderID) and saves it, before any decision is taken on it.
+func (r *XOMachineReconciler) persistRestoredProviderID(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine) error {
+	if !restoreProviderID(xoMachine) {
+		return nil
+	}
+	logger := log.FromContext(ctx)
+	logger.Info("Restored the providerID from spec: the status was lost (clusterctl move, restore), the existing VM is looked up, never created again",
+		"providerID", *xoMachine.Status.ProviderID)
+	if err := r.Status().Update(ctx, xoMachine); err != nil {
+		logger.Error(err, "Failed to restore the providerID in status")
+		return err
+	}
+	return nil
 }
 
 // tryFastPath returns a non-nil result when the VM already has a providerID
