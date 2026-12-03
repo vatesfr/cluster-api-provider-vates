@@ -69,10 +69,6 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 		return ctrl.Result{}, err
 	}
 
-	if err := r.persistRestoredProviderID(ctx, xoMachine); err != nil {
-		return ctrl.Result{}, err
-	}
-
 	if result, err := r.tryFastPath(ctx, xoMachine); result != nil {
 		return *result, err
 	}
@@ -391,7 +387,12 @@ func (r *XOMachineReconciler) persistRestoredProviderID(ctx context.Context, xoM
 
 // tryFastPath returns a non-nil result when the VM already has a providerID
 // and exists in XO, meaning we can skip directly to the existing-VM path.
+// It first restores a providerID the status lost (persistRestoredProviderID):
+// every decision of the reconcile, here and after, is taken on the status.
 func (r *XOMachineReconciler) tryFastPath(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine) (*ctrl.Result, error) {
+	if err := r.persistRestoredProviderID(ctx, xoMachine); err != nil {
+		return &ctrl.Result{}, err
+	}
 	if xoMachine.Status.ProviderID == nil || *xoMachine.Status.ProviderID == "" {
 		return nil, nil
 	}
