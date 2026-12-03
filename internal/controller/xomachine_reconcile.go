@@ -69,6 +69,15 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 		return ctrl.Result{}, err
 	}
 
+	if restoreProviderID(xoMachine) {
+		logger.Info("Restored the providerID from spec: the status was lost (clusterctl move, restore), the existing VM is looked up, never created again",
+			"providerID", *xoMachine.Status.ProviderID)
+		if err := r.Status().Update(ctx, xoMachine); err != nil {
+			logger.Error(err, "Failed to restore the providerID in status")
+			return ctrl.Result{}, err
+		}
+	}
+
 	if result, err := r.tryFastPath(ctx, xoMachine); result != nil {
 		return *result, err
 	}
@@ -343,6 +352,32 @@ func (r *XOMachineReconciler) warn(xoMachine *infrastructurev1beta2.XOMachine, r
 	r.Recorder.Eventf(xoMachine, nil, corev1.EventTypeWarning, reason, action, note, args...)
 }
 
+// restoreProviderID copies spec.providerID into a status that does not have it,
+// and reports whether it did.
+//
+// The status is not part of what clusterctl move (or a backup restore) carries
+// over: the XOMachine is recreated from its spec, with a new UID. Every decision
+// of this reconciler is taken on status.providerID, so without it a machine
+// whose VM has been running for months took the creation path; the adoption
+// marker, derived from the UID, matched nothing; and a second VM was created
+// with the same name, the same IPAM address and the same bootstrap data as the
+// running one -- a duplicate node, an ARP conflict, and for a control plane a
+// lost API endpoint. spec.providerID is what survives the move, and what Cluster
+// API itself reads (the contract of InfraMachine): once it is set, the VM
+// exists and is never created again. A VM it names that no longer exists is an
+// error (VmNotFound), not a reason to create one.
+func restoreProviderID(xoMachine *infrastructurev1beta2.XOMachine) bool {
+	if xoMachine.Status.ProviderID != nil && *xoMachine.Status.ProviderID != "" {
+		return false
+	}
+	if xoMachine.Spec.ProviderID == nil || *xoMachine.Spec.ProviderID == "" {
+		return false
+	}
+	providerID := *xoMachine.Spec.ProviderID
+	xoMachine.Status.ProviderID = &providerID
+	return true
+}
+
 // tryFastPath returns a non-nil result when the VM already has a providerID
 // and exists in XO, meaning we can skip directly to the existing-VM path.
 func (r *XOMachineReconciler) tryFastPath(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine) (*ctrl.Result, error) {
@@ -493,6 +528,10 @@ func (r *XOMachineReconciler) reconcileDelete(ctx context.Context, xoMachine *in
 	if !controllerutil.ContainsFinalizer(xoMachine, xoMachineFinalizer) {
 		return ctrl.Result{}, nil
 	}
+
+	// Moved and deleted before any reconcile restored its status: the VM still
+	// has to be deleted, not leaked (in memory only, the object is going away)
+	restoreProviderID(xoMachine)
 
 	if xoMachine.Status.ProviderID != nil && *xoMachine.Status.ProviderID != "" {
 		vmID, err := xok8scommon.GetVMID(*xoMachine.Status.ProviderID)

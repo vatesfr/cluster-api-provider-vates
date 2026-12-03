@@ -432,6 +432,105 @@ var _ = Describe("Reconcile", func() {
 			Expect(updated.Status.Ready).To(BeTrue())
 		})
 
+		// clusterctl move recreates the XOMachine from its spec: no status, and
+		// a new UID, so the adoption marker of its VM matches nothing. The VM is
+		// the one of spec.providerID. Create and GetAll have NO expectation:
+		// gomock fails if the code creates a second VM (same name, same address,
+		// same bootstrap data: a duplicate node) or even looks for one to adopt.
+		It("takes back the VM of spec.providerID after clusterctl move, never creating one", func() {
+			vmUUID := uuid.Must(uuid.NewV4())
+			poolUUID := uuid.Must(uuid.NewV4())
+			providerID := "xenorchestra://" + poolUUID.String() + "/" + vmUUID.String()
+
+			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&infrastructurev1beta2.XOMachine{}).WithObjects(
+				&infrastructurev1beta2.XOMachine{
+					ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default", UID: types.UID("uid-after-move")},
+					Spec: infrastructurev1beta2.XOMachineSpec{
+						TemplateID:    uuid.Must(uuid.NewV4()).String(),
+						PoolID:        poolUUID.String(),
+						BootstrapData: "#cloud-config\n",
+						ProviderID:    &providerID,
+					},
+				},
+			).Build()
+
+			r = &XOMachineReconciler{
+				Client:  fakeClient,
+				Scheme:  scheme,
+				XoCreds: &xok8scommon.XoConfig{},
+				newClientFunc: func(_ context.Context, _ *xok8scommon.XoConfig) (*xok8scommon.XoClient, error) {
+					return &xok8scommon.XoClient{Client: mockLib}, nil
+				},
+			}
+
+			mockVM.EXPECT().
+				GetByID(gomock.Any(), vmUUID).
+				Return(&payloads.VM{
+					ID:            vmUUID,
+					NameLabel:     "test",
+					PowerState:    payloads.PowerStateRunning,
+					MainIpAddress: "192.168.1.42",
+				}, nil).
+				AnyTimes()
+
+			result, err := r.Reconcile(ctx, reconcile.Request{
+				NamespacedName: types.NamespacedName{Name: "test", Namespace: "default"},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeZero())
+
+			updated := &infrastructurev1beta2.XOMachine{}
+			Expect(r.Get(ctx, types.NamespacedName{Name: "test", Namespace: "default"}, updated)).To(Succeed())
+			Expect(updated.Spec.ProviderID).To(HaveValue(Equal(providerID)))
+			Expect(updated.Status.ProviderID).To(HaveValue(Equal(providerID)))
+			Expect(updated.Status.Ready).To(BeTrue())
+			Expect(updated.Status.Addresses).To(ConsistOf(corev1.NodeAddress{Type: corev1.NodeInternalIP, Address: "192.168.1.42"}))
+		})
+
+		// The VM of spec.providerID is gone: an error to look at, not a reason
+		// to create a VM in its place (Create has no expectation)
+		It("fails without creating a VM when the VM of spec.providerID does not exist", func() {
+			vmUUID := uuid.Must(uuid.NewV4())
+			poolUUID := uuid.Must(uuid.NewV4())
+			providerID := "xenorchestra://" + poolUUID.String() + "/" + vmUUID.String()
+
+			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&infrastructurev1beta2.XOMachine{}).WithObjects(
+				&infrastructurev1beta2.XOMachine{
+					ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default", UID: types.UID("uid-after-move")},
+					Spec: infrastructurev1beta2.XOMachineSpec{
+						TemplateID:    uuid.Must(uuid.NewV4()).String(),
+						PoolID:        poolUUID.String(),
+						BootstrapData: "#cloud-config\n",
+						ProviderID:    &providerID,
+					},
+				},
+			).Build()
+
+			r = &XOMachineReconciler{
+				Client:  fakeClient,
+				Scheme:  scheme,
+				XoCreds: &xok8scommon.XoConfig{},
+				newClientFunc: func(_ context.Context, _ *xok8scommon.XoConfig) (*xok8scommon.XoClient, error) {
+					return &xok8scommon.XoClient{Client: mockLib}, nil
+				},
+			}
+
+			mockVM.EXPECT().
+				GetByID(gomock.Any(), vmUUID).
+				Return(nil, errors.New("API error: 404 Not Found - no such VM")).
+				AnyTimes()
+
+			_, err := r.Reconcile(ctx, reconcile.Request{
+				NamespacedName: types.NamespacedName{Name: "test", Namespace: "default"},
+			})
+			Expect(err).To(HaveOccurred())
+
+			updated := &infrastructurev1beta2.XOMachine{}
+			Expect(r.Get(ctx, types.NamespacedName{Name: "test", Namespace: "default"}, updated)).To(Succeed())
+			Expect(updated.Spec.ProviderID).To(HaveValue(Equal(providerID)))
+			Expect(updated.Status.Ready).To(BeFalse())
+		})
+
 		It("requeues when the VM started but has no IP yet", func() {
 			vmUUID := uuid.Must(uuid.NewV4())
 			poolUUID := uuid.Must(uuid.NewV4())
@@ -834,6 +933,55 @@ var _ = Describe("Reconcile", func() {
 			updated := &infrastructurev1beta2.XOMachine{}
 			_ = r.Get(ctx, types.NamespacedName{Name: "test", Namespace: "default"}, updated)
 			Expect(updated.Finalizers).To(BeEmpty())
+		})
+
+		// Moved, then deleted before any reconcile restored its status: the VM
+		// of spec.providerID is deleted, not leaked
+		It("deletes the VM of spec.providerID when the status was lost", func() {
+			vmUUID := uuid.Must(uuid.NewV4())
+			poolUUID := uuid.Must(uuid.NewV4())
+			providerID := "xenorchestra://" + poolUUID.String() + "/" + vmUUID.String()
+
+			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&infrastructurev1beta2.XOMachine{}).WithObjects(
+				&infrastructurev1beta2.XOMachine{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "test",
+						Namespace:         "default",
+						Finalizers:        []string{xoMachineFinalizer},
+						DeletionTimestamp: &metav1.Time{Time: metav1.Now().Time},
+					},
+					Spec: infrastructurev1beta2.XOMachineSpec{
+						TemplateID: uuid.Must(uuid.NewV4()).String(),
+						ProviderID: &providerID,
+					},
+				},
+			).Build()
+
+			r = &XOMachineReconciler{
+				Client: fakeClient,
+				Scheme: scheme,
+				newClientFunc: func(_ context.Context, _ *xok8scommon.XoConfig) (*xok8scommon.XoClient, error) {
+					return &xok8scommon.XoClient{Client: mockLib}, nil
+				},
+			}
+
+			mockVM.EXPECT().
+				GetByID(gomock.Any(), vmUUID).
+				Return(nil, errors.New("API error: 404 Not Found - no such VM"))
+			mockVM.EXPECT().
+				GetVDIs(gomock.Any(), vmUUID, 0, "tags:/^k8s:volumeId:/").
+				Return(nil, errors.New("API error: 404 Not Found - no such VM"))
+			mockVM.EXPECT().
+				HardShutdown(gomock.Any(), vmUUID).
+				Return("", errors.New("API error: 404 Not Found - no such VM"))
+			mockVM.EXPECT().
+				Delete(gomock.Any(), vmUUID).
+				Return(nil)
+
+			_, err := r.Reconcile(ctx, reconcile.Request{
+				NamespacedName: types.NamespacedName{Name: "test", Namespace: "default"},
+			})
+			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("tolerates the XOMachine being already deleted while removing the finalizer", func() {
