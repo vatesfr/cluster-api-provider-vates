@@ -528,8 +528,26 @@ func setBootOrder(ctx context.Context, vm *payloads.VM, v1Concrete *xoclient.Cli
 	logger.Info("Set VM boot order to disk", "id", vm.ID.String(), "success", success)
 }
 
+// keepsProviderID returns an error when the XOMachine already has another
+// spec.providerID than providerID.
+func keepsProviderID(xoMachine *infrastructurev1beta2.XOMachine, providerID string) error {
+	if existing := xoMachine.Spec.ProviderID; existing != nil && *existing != "" && *existing != providerID {
+		return fmt.Errorf("refusing to replace spec.providerID %q with %q: the machine already has a VM", *existing, providerID)
+	}
+	return nil
+}
+
+// saveProviderID records the providerID of the VM just created, in spec and
+// status. It never replaces another spec.providerID: that one names the VM the
+// machine already has (spec survives a clusterctl move, status does not), and
+// Cluster API copies it into the Machine and matches the Node with it.
+// Replacing it would silently point the machine at a second VM.
 func saveProviderID(ctx context.Context, c client.Client, xoMachine *infrastructurev1beta2.XOMachine, providerID string) error {
 	logger := log.FromContext(ctx)
+	if err := keepsProviderID(xoMachine, providerID); err != nil {
+		logger.Error(err, "Failed to save providerID")
+		return err
+	}
 	xoMachine.Spec.ProviderID = &providerID
 	if err := c.Update(ctx, xoMachine); err != nil {
 		if !apierrors.IsConflict(err) {
@@ -538,6 +556,10 @@ func saveProviderID(ctx context.Context, c client.Client, xoMachine *infrastruct
 		}
 		logger.Info("Conflict saving providerID in spec, retrying")
 		if err := c.Get(ctx, types.NamespacedName{Namespace: xoMachine.Namespace, Name: xoMachine.Name}, xoMachine); err != nil {
+			return err
+		}
+		if err := keepsProviderID(xoMachine, providerID); err != nil {
+			logger.Error(err, "Failed to save providerID after retry")
 			return err
 		}
 		xoMachine.Spec.ProviderID = &providerID
