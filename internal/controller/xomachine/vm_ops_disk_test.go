@@ -7,12 +7,12 @@ import (
 	"github.com/gofrs/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	"go.uber.org/mock/gomock"
 
 	xoclient "github.com/vatesfr/xenorchestra-go-sdk/client"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
 	xok8scommon "github.com/vatesfr/xenorchestra-k8s-common"
-	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 )
 
 func vbdUUID(seed string) string {

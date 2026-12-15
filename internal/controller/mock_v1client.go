@@ -97,6 +97,20 @@ func (mr *MockXOClientMockRecorder) AddTag(id, tag any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddTag", reflect.TypeOf((*MockXOClient)(nil).AddTag), id, tag)
 }
 
+// Close mocks base method.
+func (m *MockXOClient) Close() error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Close")
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Close indicates an expected call of Close.
+func (mr *MockXOClientMockRecorder) Close() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Close", reflect.TypeOf((*MockXOClient)(nil).Close))
+}
+
 // ConnectDisk mocks base method.
 func (m *MockXOClient) ConnectDisk(d client.Disk) error {
 	m.ctrl.T.Helper()
@@ -993,6 +1007,20 @@ func (m *MockXOClient) InsertCd(vmId, cdId string) error {
 func (mr *MockXOClientMockRecorder) InsertCd(vmId, cdId any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "InsertCd", reflect.TypeOf((*MockXOClient)(nil).InsertCd), vmId, cdId)
+}
+
+// IsClosed mocks base method.
+func (m *MockXOClient) IsClosed() bool {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "IsClosed")
+	ret0, _ := ret[0].(bool)
+	return ret0
+}
+
+// IsClosed indicates an expected call of IsClosed.
+func (mr *MockXOClientMockRecorder) IsClosed() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsClosed", reflect.TypeOf((*MockXOClient)(nil).IsClosed))
 }
 
 // PauseVm mocks base method.

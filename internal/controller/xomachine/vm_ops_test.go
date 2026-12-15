@@ -6,12 +6,12 @@ import (
 	"github.com/gofrs/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	"go.uber.org/mock/gomock"
 
 	xoclient "github.com/vatesfr/xenorchestra-go-sdk/client"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
 	xok8scommon "github.com/vatesfr/xenorchestra-k8s-common"
-	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 
 	infrastructurev1beta2 "github.com/vatesfr/cluster-api-provider-vates/api/v1beta2"
 )
@@ -27,7 +27,7 @@ var _ = Describe("ManageVIFs", func() {
 		ctrl = gomock.NewController(GinkgoT())
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 	})
 
 	AfterEach(func() {
@@ -84,7 +84,7 @@ var _ = Describe("ResolveVMIP", func() {
 		ctrl = gomock.NewController(GinkgoT())
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 	})
 
 	AfterEach(func() {

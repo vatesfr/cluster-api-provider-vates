@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gofrs/uuid"
+	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	"go.uber.org/mock/gomock"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -17,7 +18,6 @@ import (
 	xoclient "github.com/vatesfr/xenorchestra-go-sdk/client"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
 	xok8scommon "github.com/vatesfr/xenorchestra-k8s-common"
-	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -55,7 +55,7 @@ var _ = Describe("Reconcile", func() {
 		mockTask = NewMockTask(ctrl)
 		mockVBD = NewMockVBD(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		mockLib.EXPECT().VM().Return(mockVM).AnyTimes()
 		mockLib.EXPECT().Task().Return(mockTask).AnyTimes()
 		mockLib.EXPECT().VBD().Return(mockVBD).AnyTimes()
