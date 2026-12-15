@@ -14,7 +14,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -198,9 +197,9 @@ func buildCreateParams(templateID uuid.UUID, vmName string, cloudConfig string, 
 		// which the orphan leak happened. See vmMarker.
 		NameDescription: marker,
 		Template:        templateID,
-		AutoPoweron:     ptr.To(false),
-		Clone:           ptr.To(true),
-		CloudConfig:     ptr.To(cloudConfig),
+		AutoPoweron:     new(false),
+		Clone:           new(true),
+		CloudConfig:     new(cloudConfig),
 		NetworkConfig:   networkConfig,
 	}
 	return createParams

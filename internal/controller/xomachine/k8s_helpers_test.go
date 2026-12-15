@@ -7,7 +7,6 @@ import (
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -52,7 +51,7 @@ var _ = Describe("GetOwnerMachine", func() {
 						Kind:       "Machine",
 						Name:       "my-machine",
 						UID:        "machine-uid",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},

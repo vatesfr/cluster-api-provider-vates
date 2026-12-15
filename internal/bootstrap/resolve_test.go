@@ -8,7 +8,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -55,7 +54,7 @@ var _ = Describe("ResolveBootstrapData", func() {
 						Kind:       "Machine",
 						Name:       "owner",
 						UID:        "machine-uid",
-						Controller: ptr.To(true),
+						Controller: new(true),
 					},
 				},
 			},

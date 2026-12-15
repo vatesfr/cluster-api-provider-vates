@@ -30,7 +30,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/rand"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -479,7 +478,7 @@ var _ = Describe("Cilium CNI addon", func() {
 	}
 
 	kpr := func() *infrastructurev1beta2.CiliumSpec {
-		return &infrastructurev1beta2.CiliumSpec{KubeProxyReplacement: ptr.To(true)}
+		return &infrastructurev1beta2.CiliumSpec{KubeProxyReplacement: new(true)}
 	}
 
 	// ciliumYAML reconciles the addons and returns the Cilium manifest stored
@@ -525,7 +524,7 @@ var _ = Describe("Cilium CNI addon", func() {
 	It("renders a valid YAML document stream in every mode", func() {
 		for _, talos := range []bool{false, true} {
 			for _, replace := range []bool{false, true} {
-				data, err := ciliumData(xoCluster, &infrastructurev1beta2.CiliumSpec{KubeProxyReplacement: ptr.To(replace)}, talos)
+				data, err := ciliumData(xoCluster, &infrastructurev1beta2.CiliumSpec{KubeProxyReplacement: new(replace)}, talos)
 				Expect(err).NotTo(HaveOccurred())
 				manifest, err := renderCiliumManifest(data)
 				Expect(err).NotTo(HaveOccurred())
@@ -565,7 +564,7 @@ var _ = Describe("Cilium CNI addon", func() {
 		It("is the same manifest when kubeProxyReplacement is explicitly false", func() {
 			withCilium(nil)
 			implicit := ciliumYAML()
-			withCilium(&infrastructurev1beta2.CiliumSpec{KubeProxyReplacement: ptr.To(false)})
+			withCilium(&infrastructurev1beta2.CiliumSpec{KubeProxyReplacement: new(false)})
 			Expect(ciliumYAML()).To(Equal(implicit))
 		})
 
@@ -601,7 +600,7 @@ var _ = Describe("Cilium CNI addon", func() {
 		It("uses the explicit endpoint when set", func() {
 			talosCluster()
 			withCilium(&infrastructurev1beta2.CiliumSpec{
-				KubeProxyReplacement: ptr.To(true),
+				KubeProxyReplacement: new(true),
 				K8sServiceHost:       "api.example.test",
 				K8sServicePort:       6443,
 			})
@@ -651,33 +650,33 @@ var _ = Describe("Cilium CNI addon", func() {
 		})
 
 		It("accepts kube-proxy replacement with cni cilium and defaults it to false", func() {
-			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: ptr.To("cilium"), Cilium: kpr()})).To(Succeed())
-			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: ptr.To("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{}})).To(Succeed())
+			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: new("cilium"), Cilium: kpr()})).To(Succeed())
+			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: new("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{}})).To(Succeed())
 
 			got := &infrastructurev1beta2.XOCluster{}
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, got)).To(Succeed())
-			Expect(got.Spec.Addons.Cilium.KubeProxyReplacement).To(Equal(ptr.To(false)))
+			Expect(got.Spec.Addons.Cilium.KubeProxyReplacement).To(Equal(new(false)))
 		})
 
 		It("accepts an explicit API server endpoint", func() {
-			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: ptr.To("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{
-				KubeProxyReplacement: ptr.To(true), K8sServiceHost: "localhost", K8sServicePort: 7445,
+			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: new("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{
+				KubeProxyReplacement: new(true), K8sServiceHost: "localhost", K8sServicePort: 7445,
 			}})).To(Succeed())
 		})
 
 		It("rejects kube-proxy replacement without the cilium CNI", func() {
 			Expect(create(&infrastructurev1beta2.AddonsSpec{Cilium: kpr()})).To(MatchError(ContainSubstring("requires cni to be cilium")))
-			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: ptr.To("none"), Cilium: kpr()})).To(MatchError(ContainSubstring("requires cni to be cilium")))
+			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: new("none"), Cilium: kpr()})).To(MatchError(ContainSubstring("requires cni to be cilium")))
 		})
 
 		It("rejects an incomplete API server endpoint", func() {
-			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: ptr.To("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{
-				KubeProxyReplacement: ptr.To(true), K8sServiceHost: "localhost",
+			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: new("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{
+				KubeProxyReplacement: new(true), K8sServiceHost: "localhost",
 			}})).To(MatchError(ContainSubstring("must be set together")))
 		})
 
 		It("rejects an API server endpoint without kube-proxy replacement", func() {
-			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: ptr.To("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{
+			Expect(create(&infrastructurev1beta2.AddonsSpec{CNI: new("cilium"), Cilium: &infrastructurev1beta2.CiliumSpec{
 				K8sServiceHost: "localhost", K8sServicePort: 7445,
 			}})).To(MatchError(ContainSubstring("require kubeProxyReplacement")))
 		})

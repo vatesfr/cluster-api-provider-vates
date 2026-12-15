@@ -102,7 +102,7 @@ cleanup-test-e2e: ## Tear down the Kind cluster used for e2e tests
 # golangci-lint must be built and run with the Go version targeted by the CAPI
 # maintainers (go.mod), not a newer local Go: vendored linters (staticcheck,
 # export data readers) break on stdlib produced by a newer toolchain.
-GOLANGCI_LINT_GO ?= go1.25.8
+GOLANGCI_LINT_GO ?= go1.26.12
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter
@@ -222,7 +222,7 @@ KUBEBUILDER ?= $(LOCALBIN)/kubebuilder
 
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.8.1
-CONTROLLER_TOOLS_VERSION ?= v0.20.1
+CONTROLLER_TOOLS_VERSION ?= v0.23.0
 KUBEBUILDER_VERSION ?= v4.14.0
 
 #ENVTEST_VERSION is the version of controller-runtime release branch to fetch the envtest setup script (i.e. release-0.20)
