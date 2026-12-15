@@ -116,7 +116,7 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 	}
 	logger.Info("ProviderID saved", "providerID", providerID)
 
-	SetVMTags(ctx, c, xoMachine, vm.ID, xoClient, providerName)
+	SetVMTags(ctx, c, xoMachine, vm, xoClient, providerName)
 
 	return vm, nil
 }
@@ -125,12 +125,26 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 // (owning provider, cluster name, CAPI machine name, role, bootstrap provider),
 // followed by the additional tags declared in the XOCluster and XOMachine
 // spec.tags. Best-effort: errors are logged and the reconcile continues.
-// Idempotent, safe to call on every reconcile.
-func SetVMTags(ctx context.Context, c client.Client, xoMachine *infrastructurev1beta2.XOMachine, vmID uuid.UUID, xoClient *xok8scommon.XoClient, providerName string) {
+// Idempotent, safe to call on every reconcile: only the tags missing from
+// vm.Tags are added, so a VM already tagged costs no call to Xen Orchestra.
+// The tags added are appended to vm.Tags.
+func SetVMTags(ctx context.Context, c client.Client, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM, xoClient *xok8scommon.XoClient, providerName string) {
 	logger := log.FromContext(ctx)
-	if xoClient == nil {
+	if xoClient == nil || vm == nil {
 		return
 	}
+	vmID := vm.ID
+
+	var missing []string
+	for _, tag := range vmTags(xoMachine, providerName, clusterTags(ctx, c, xoMachine)) {
+		if !slices.Contains(vm.Tags, tag) {
+			missing = append(missing, tag)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+
 	v1Client, err := xoClient.Client.SharedV1Client()
 	if err != nil {
 		log.FromContext(ctx).Error(err, "V1 client not available, cannot tag VM", "id", vmID.String())
@@ -141,14 +155,14 @@ func SetVMTags(ctx context.Context, c client.Client, xoMachine *infrastructurev1
 		return
 	}
 
-	tags := vmTags(xoMachine, providerName, clusterTags(ctx, c, xoMachine))
-	for _, tag := range tags {
+	for _, tag := range missing {
 		if err := v1Concrete.AddTag(vmID.String(), tag); err != nil {
 			logger.Info("Failed to set VM tag (will continue)", "id", vmID.String(), "tag", tag, "error", err)
 			return
 		}
+		vm.Tags = append(vm.Tags, tag)
 	}
-	logger.Info("Set VM tags", "id", vmID.String(), "tags", tags)
+	logger.Info("Set VM tags", "id", vmID.String(), "tags", missing)
 }
 
 // clusterTags returns the spec.tags of the XOCluster the machine belongs to.

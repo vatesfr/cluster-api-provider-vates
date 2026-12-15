@@ -177,7 +177,7 @@ func (r *XOMachineReconciler) reconcileNormal(ctx context.Context, xoMachine *in
 		return ctrl.Result{}, err
 	}
 
-	xomachine.SetVMTags(ctx, r.Client, xoMachine, vm.ID, xoClient, xoMachine.Spec.BootstrapProvider)
+	xomachine.SetVMTags(ctx, r.Client, xoMachine, vm, xoClient, xoMachine.Spec.BootstrapProvider)
 
 	if !xoMachine.Status.Ready {
 		result, waitErr := xomachine.WaitForVMReady(ctx, r.Client, xoClient, xoMachine, vm)
@@ -397,7 +397,7 @@ func (r *XOMachineReconciler) tryFastPath(ctx context.Context, xoMachine *infras
 
 // readyMachineResyncPeriod is how often a Ready machine's VM is looked at
 // again, to notice a VM shut down outside the controller.
-const readyMachineResyncPeriod = time.Minute
+const readyMachineResyncPeriod = 3 * time.Minute
 
 // refreshReadyMachine applies the best-effort updates a Ready machine still
 // needs on every reconcile: its VM tags, its power state, and its address.
@@ -434,13 +434,13 @@ func (r *XOMachineReconciler) refreshReadyMachine(ctx context.Context, xoMachine
 		return true
 	}
 
-	xomachine.SetVMTags(ctx, r.Client, xoMachine, vmID, xoClient, xoMachine.Spec.BootstrapProvider)
-
 	vm, err := xoClient.Client.VM().GetByID(ctx, vmID)
 	if err != nil {
 		logger.Error(err, "Failed to re-read the VM to refresh its state", "id", vmID.String())
 		return true
 	}
+
+	xomachine.SetVMTags(ctx, r.Client, xoMachine, vm, xoClient, xoMachine.Spec.BootstrapProvider)
 
 	if vm.PowerState == payloads.PowerStateHalted {
 		r.restartHaltedVM(ctx, xoMachine, xoClient, vm)
