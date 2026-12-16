@@ -42,5 +42,5 @@ type XOClusterTemplateList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&XOClusterTemplate{}, &XOClusterTemplateList{})
+	objectTypes = append(objectTypes, &XOClusterTemplate{}, &XOClusterTemplateList{})
 }

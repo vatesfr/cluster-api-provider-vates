@@ -272,5 +272,5 @@ type XOClusterList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&XOCluster{}, &XOClusterList{})
+	objectTypes = append(objectTypes, &XOCluster{}, &XOClusterList{})
 }

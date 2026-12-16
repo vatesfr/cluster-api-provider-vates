@@ -266,5 +266,5 @@ type XOMachineList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&XOMachine{}, &XOMachineList{})
+	objectTypes = append(objectTypes, &XOMachine{}, &XOMachineList{})
 }

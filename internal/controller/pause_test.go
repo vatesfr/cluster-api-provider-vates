@@ -12,7 +12,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -48,7 +47,7 @@ var _ = Describe("Reconciliation pause", func() {
 					ctx := context.Background()
 					cluster := &clusterv1.Cluster{
 						ObjectMeta: metav1.ObjectMeta{Name: "cluster", Namespace: "default", UID: "cluster-uid"},
-						Spec:       clusterv1.ClusterSpec{Paused: ptr.To(source == "cluster" || source == "label")},
+						Spec:       clusterv1.ClusterSpec{Paused: new(source == "cluster" || source == "label")},
 					}
 					machine := &clusterv1.Machine{
 						ObjectMeta: metav1.ObjectMeta{Name: "machine", Namespace: "default", UID: "machine-uid"},
@@ -70,7 +69,7 @@ var _ = Describe("Reconciliation pause", func() {
 						}
 						objectMeta.OwnerReferences = []metav1.OwnerReference{{
 							APIVersion: clusterv1.GroupVersion.String(), Kind: ownerKind, Name: ownerName,
-							UID: ownerUID, Controller: ptr.To(true),
+							UID: ownerUID, Controller: new(true),
 						}}
 					}
 					finalizer := xoClusterFinalizer
@@ -134,7 +133,7 @@ var _ = Describe("Reconciliation pause", func() {
 						machine.Annotations = nil
 						Expect(c.Update(ctx, machine)).To(Succeed())
 					default:
-						cluster.Spec.Paused = ptr.To(false)
+						cluster.Spec.Paused = new(false)
 						Expect(c.Update(ctx, cluster)).To(Succeed())
 					}
 					_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
@@ -179,7 +178,7 @@ var _ = Describe("Reconciliation pause", func() {
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, ns)).To(Succeed()) })
 		cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "cluster", Namespace: ns.Name},
-			Spec: clusterv1.ClusterSpec{Paused: ptr.To(true)}}
+			Spec: clusterv1.ClusterSpec{Paused: new(true)}}
 		Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
 		xo := &infra.XOMachine{ObjectMeta: metav1.ObjectMeta{Name: "machine", Namespace: ns.Name,
 			Labels: map[string]string{clusterv1.ClusterNameLabel: cluster.Name}},
@@ -204,7 +203,7 @@ var _ = Describe("Reconciliation pause", func() {
 			g.Expect(meta.IsStatusConditionTrue(xo.Status.Conditions, clusterv1.PausedCondition)).To(BeTrue())
 			g.Expect(xo.Finalizers).To(BeEmpty())
 		}, 10*time.Second).Should(Succeed())
-		cluster.Spec.Paused = ptr.To(false)
+		cluster.Spec.Paused = new(false)
 		Expect(k8sClient.Update(ctx, cluster)).To(Succeed())
 		Eventually(func(g Gomega) {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(xo), xo)).To(Succeed())

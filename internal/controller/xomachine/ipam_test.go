@@ -123,7 +123,7 @@ func TestClaimedAddress(t *testing.T) {
 				ObjectMeta: metav1.ObjectMeta{Name: claim.Name + "-addr", Namespace: claim.Namespace},
 				Spec: ipamv1.IPAddressSpec{
 					Address: "10.30.1.42",
-					Prefix:  ptrTo(int32(24)),
+					Prefix:  new(int32(24)),
 					Gateway: "10.30.1.1",
 				},
 			},
@@ -223,5 +223,3 @@ func TestClaimedAddress(t *testing.T) {
 		})
 	}
 }
-
-func ptrTo[T any](v T) *T { return &v }

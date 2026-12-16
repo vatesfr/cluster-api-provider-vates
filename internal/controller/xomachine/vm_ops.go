@@ -14,7 +14,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -57,7 +56,12 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 		logger.Info("Set VM memory", "memory", xoMachine.Spec.ResourceSet.Memory, "bytes", memBytes)
 	}
 
-	v1Client := xoClient.Client.V1Client()
+	// The v1 client only serves the VIFs and the disk resize: the VM can still
+	// be created without it.
+	v1Client, v1Err := xoClient.Client.SharedV1Client()
+	if v1Err != nil {
+		logger.Error(v1Err, "V1 client not available, creating the VM without VIFs nor disk resize")
+	}
 	v1Concrete, v1Ok := v1Client.(*xoclient.Client)
 
 	addVIFsToParams(ctx, xoMachine, v1Client, createParams, poolID)
@@ -112,7 +116,7 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 	}
 	logger.Info("ProviderID saved", "providerID", providerID)
 
-	SetVMTags(ctx, c, xoMachine, vm.ID, xoClient, providerName)
+	SetVMTags(ctx, c, xoMachine, vm, xoClient, providerName)
 
 	return vm, nil
 }
@@ -121,26 +125,44 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 // (owning provider, cluster name, CAPI machine name, role, bootstrap provider),
 // followed by the additional tags declared in the XOCluster and XOMachine
 // spec.tags. Best-effort: errors are logged and the reconcile continues.
-// Idempotent, safe to call on every reconcile.
-func SetVMTags(ctx context.Context, c client.Client, xoMachine *infrastructurev1beta2.XOMachine, vmID uuid.UUID, xoClient *xok8scommon.XoClient, providerName string) {
+// Idempotent, safe to call on every reconcile: only the tags missing from
+// vm.Tags are added, so a VM already tagged costs no call to Xen Orchestra.
+// The tags added are appended to vm.Tags.
+func SetVMTags(ctx context.Context, c client.Client, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM, xoClient *xok8scommon.XoClient, providerName string) {
 	logger := log.FromContext(ctx)
-	if xoClient == nil {
+	if xoClient == nil || vm == nil {
 		return
 	}
-	v1Client := xoClient.Client.V1Client()
+	vmID := vm.ID
+
+	var missing []string
+	for _, tag := range vmTags(xoMachine, providerName, clusterTags(ctx, c, xoMachine)) {
+		if !slices.Contains(vm.Tags, tag) {
+			missing = append(missing, tag)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		log.FromContext(ctx).Error(err, "V1 client not available, cannot tag VM", "id", vmID.String())
+		return
+	}
 	v1Concrete, v1Ok := v1Client.(*xoclient.Client)
 	if !v1Ok || v1Concrete == nil {
 		return
 	}
 
-	tags := vmTags(xoMachine, providerName, clusterTags(ctx, c, xoMachine))
-	for _, tag := range tags {
+	for _, tag := range missing {
 		if err := v1Concrete.AddTag(vmID.String(), tag); err != nil {
 			logger.Info("Failed to set VM tag (will continue)", "id", vmID.String(), "tag", tag, "error", err)
 			return
 		}
+		vm.Tags = append(vm.Tags, tag)
 	}
-	logger.Info("Set VM tags", "id", vmID.String(), "tags", tags)
+	logger.Info("Set VM tags", "id", vmID.String(), "tags", missing)
 }
 
 // clusterTags returns the spec.tags of the XOCluster the machine belongs to.
@@ -198,9 +220,9 @@ func buildCreateParams(templateID uuid.UUID, vmName string, cloudConfig string, 
 		// which the orphan leak happened. See vmMarker.
 		NameDescription: marker,
 		Template:        templateID,
-		AutoPoweron:     ptr.To(false),
-		Clone:           ptr.To(true),
-		CloudConfig:     ptr.To(cloudConfig),
+		AutoPoweron:     new(false),
+		Clone:           new(true),
+		CloudConfig:     new(cloudConfig),
 		NetworkConfig:   networkConfig,
 	}
 	return createParams
@@ -217,10 +239,15 @@ func addVIFsToParams(ctx context.Context, xoMachine *infrastructurev1beta2.XOMac
 			logger.Error(err, "Failed to resolve network for VM creation", "network", netConfig.Name)
 			continue
 		}
-		device := fmt.Sprintf("%d", i)
+		networkUUID, err := uuid.FromString(networkID)
+		if err != nil {
+			logger.Error(err, "Failed to parse network ID for VM creation", "network", networkID)
+			continue
+		}
+		device := payloads.StringifiedInt(i)
 		createParams.VIFs = append(createParams.VIFs, payloads.VIFParams{
 			Device:  &device,
-			Network: &networkID,
+			Network: &networkUUID,
 		})
 		logger.Info("Adding VIF to VM creation params", "network", networkID, "device", device)
 	}
@@ -703,9 +730,9 @@ func ResolveVMIP(ctx context.Context, xoClient *xok8scommon.XoClient, vm *payloa
 		return vmIP
 	}
 
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
-		logger.Info("V1 client not available, cannot resolve IP via V1 API", "id", vm.ID.String())
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		logger.Info("V1 client not available, cannot resolve IP via V1 API", "id", vm.ID.String(), "error", err)
 		return vmIP
 	}
 
@@ -768,8 +795,8 @@ func ResolveVMIPNow(xoClient *xok8scommon.XoClient, vm *payloads.VM) string {
 	if nodeIPv4(vm.MainIpAddress) {
 		return vm.MainIpAddress
 	}
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
 		return ""
 	}
 	v1VM, err := v1Client.GetVm(xoclient.Vm{Id: vm.ID.String()})
@@ -824,9 +851,9 @@ func ManageVIFs(ctx context.Context, xoClient *xok8scommon.XoClient, xoMachine *
 	}
 
 	logger := log.FromContext(ctx)
-	v1Client := xoClient.Client.V1Client()
-	if v1Client == nil {
-		return fmt.Errorf("v1 client not available (V1Client returned nil)")
+	v1Client, err := xoClient.Client.SharedV1Client()
+	if err != nil {
+		return fmt.Errorf("v1 client not available: %w", err)
 	}
 	v1VM := &xoclient.Vm{Id: vm.ID.String()}
 

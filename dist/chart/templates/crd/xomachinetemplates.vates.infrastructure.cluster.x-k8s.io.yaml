@@ -6,7 +6,7 @@ metadata:
     {{- if .Values.crd.keep }}
     "helm.sh/resource-policy": keep
     {{- end }}
-    controller-gen.kubebuilder.io/version: v0.20.1
+    controller-gen.kubebuilder.io/version: v0.23.0
   labels:
     cluster.x-k8s.io/provider: infrastructure-vates
     cluster.x-k8s.io/v1beta2: v1beta2
@@ -284,8 +284,6 @@ spec:
           status:
             description: XOMachineTemplateStatus defines the observed state of XOMachineTemplate.
             type: object
-        required:
-        - metadata
         type: object
     served: true
     storage: true
