@@ -42,5 +42,5 @@ type XOMachineTemplateList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&XOMachineTemplate{}, &XOMachineTemplateList{})
+	objectTypes = append(objectTypes, &XOMachineTemplate{}, &XOMachineTemplateList{})
 }

@@ -5,6 +5,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	"go.uber.org/mock/gomock"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,7 +14,6 @@ import (
 
 	xoclient "github.com/vatesfr/xenorchestra-go-sdk/client"
 	xok8scommon "github.com/vatesfr/xenorchestra-k8s-common"
-	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 
 	infrastructurev1beta2 "github.com/vatesfr/cluster-api-provider-vates/api/v1beta2"
@@ -72,7 +72,7 @@ var _ = Describe("Build", func() {
 
 		mockV1 := NewMockXOClient(ctrl)
 		mockLib := k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 
 		scheme := runtime.NewScheme()
 		Expect(clusterv1.AddToScheme(scheme)).To(Succeed())
@@ -144,7 +144,7 @@ var _ = Describe("Build", func() {
 		defer ctrl.Finish()
 		mockV1 := NewMockXOClient(ctrl)
 		mockLib := k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		mockV1.EXPECT().GetCurrentUser().Return(&xoclient.User{
 			Preferences: xoclient.Preferences{SshKeys: []xoclient.SshKey{{Key: "ssh-rsa AAA test"}}},
 		}, nil)

@@ -22,9 +22,9 @@ func ResolveTemplateID(ctx context.Context, xoClient *xok8scommon.XoClient, temp
 		return parsedUUID, nil
 	}
 	if templateName != "" {
-		v1 := xoClient.Client.V1Client()
-		if v1 == nil {
-			return uuid.Nil, fmt.Errorf("V1 client not available for template lookup")
+		v1, err := xoClient.Client.SharedV1Client()
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("V1 client not available for template lookup: %w", err)
 		}
 		templates, err := v1.GetTemplate(xoclient.Template{NameLabel: templateName})
 		if err != nil || len(templates) == 0 {
@@ -53,9 +53,9 @@ func ResolvePoolID(ctx context.Context, xoClient *xok8scommon.XoClient, poolIDSt
 		return u, nil
 	}
 	if poolName != "" {
-		v1 := xoClient.Client.V1Client()
-		if v1 == nil {
-			return uuid.Nil, fmt.Errorf("V1 client not available for pool lookup")
+		v1, err := xoClient.Client.SharedV1Client()
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("V1 client not available for pool lookup: %w", err)
 		}
 		pools, err := v1.GetPoolByName(poolName)
 		if err != nil || len(pools) == 0 {

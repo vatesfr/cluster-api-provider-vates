@@ -6,11 +6,11 @@ import (
 	"github.com/gofrs/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 	"go.uber.org/mock/gomock"
 
 	xoclient "github.com/vatesfr/xenorchestra-go-sdk/client"
 	xok8scommon "github.com/vatesfr/xenorchestra-k8s-common"
-	k8smocks "github.com/vatesfr/xenorchestra-k8s-common/mocks"
 
 	infrastructurev1beta2 "github.com/vatesfr/cluster-api-provider-vates/api/v1beta2"
 )
@@ -87,7 +87,7 @@ var _ = Describe("ResolvePoolID", func() {
 		ctx = context.Background()
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		xo = &xok8scommon.XoClient{Client: mockLib}
 	})
 
@@ -150,7 +150,7 @@ var _ = Describe("ResolveTemplateID", func() {
 		ctx = context.Background()
 		mockV1 = NewMockXOClient(ctrl)
 		mockLib = k8smocks.NewMockLibrary(ctrl)
-		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().SharedV1Client().Return(mockV1, nil).AnyTimes()
 		xo = &xok8scommon.XoClient{Client: mockLib}
 	})
 

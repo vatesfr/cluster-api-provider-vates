@@ -72,9 +72,11 @@ var _ = BeforeSuite(func() {
 	// +kubebuilder:scaffold:scheme
 
 	By("bootstrapping test environment")
-	gomodcache, err := exec.Command("go", "env", "GOMODCACHE").Output()
+	// The Cluster API CRDs come from the module version go.mod requires, so a
+	// bump of the dependency cannot leave the tests on stale CRDs.
+	capiModDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "sigs.k8s.io/cluster-api").Output()
 	Expect(err).NotTo(HaveOccurred())
-	capiCRDs := filepath.Join(strings.TrimSpace(string(gomodcache)), "sigs.k8s.io", "cluster-api@v1.13.1", "config", "crd", "bases")
+	capiCRDs := filepath.Join(strings.TrimSpace(string(capiModDir)), "core", "config", "crd", "bases")
 	testEnv = &envtest.Environment{
 		CRDDirectoryPaths: []string{
 			filepath.Join("..", "..", "config", "crd", "bases"),
