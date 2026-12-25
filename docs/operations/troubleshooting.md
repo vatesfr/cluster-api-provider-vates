@@ -138,6 +138,7 @@ that reporting failed.
 | `CredentialsResolutionFailed` | The `identityRef` secret exists and has `url`/`token`. |
 | `XOConnectionFailed` | The XO URL is reachable and the token is valid. |
 | `TemplateNotFound` / `PoolNotFound` | The `templateID` / `poolID` (or the name lookups) resolve to a real object. |
+| `NetworkNotFound` | Every entry of `networkConfig.networks` resolves: the `name` exists in the pool and is unique there. |
 | `VmCreationFailed` | The XO user has permission to clone into that pool, and the pool has room. |
 
 Remember that the manager loads its **global** credentials at startup and exits

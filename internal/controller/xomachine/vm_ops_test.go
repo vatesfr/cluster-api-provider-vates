@@ -2,11 +2,18 @@ package xomachine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gofrs/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.uber.org/mock/gomock"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	xoclient "github.com/vatesfr/xenorchestra-go-sdk/client"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
@@ -70,6 +77,101 @@ var _ = Describe("ManageVIFs", func() {
 				},
 			}, &payloads.VM{ID: vmUUID})
 		Expect(err).NotTo(HaveOccurred())
+	})
+})
+
+var _ = Describe("CreateVM networks", func() {
+	const vmName = "demo-md-0-abcde"
+
+	var (
+		ctx        context.Context
+		mockV1     *MockXOClient
+		mockVM     *k8smocks.MockVM
+		xoClient   *xok8scommon.XoClient
+		fakeClient client.Client
+		poolID     uuid.UUID
+		xoMachine  *infrastructurev1beta2.XOMachine
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		ctrl := gomock.NewController(GinkgoT())
+		mockV1 = NewMockXOClient(ctrl)
+		mockVM = k8smocks.NewMockVM(ctrl)
+		mockLib := k8smocks.NewMockLibrary(ctrl)
+		mockLib.EXPECT().V1Client().Return(mockV1).AnyTimes()
+		mockLib.EXPECT().VM().Return(mockVM).AnyTimes()
+		xoClient = &xok8scommon.XoClient{Client: mockLib}
+		poolID = uuid.Must(uuid.NewV4())
+
+		xoMachine = &infrastructurev1beta2.XOMachine{
+			ObjectMeta: metav1.ObjectMeta{Name: "worker", Namespace: "default", UID: "machine-uid"},
+			Spec: infrastructurev1beta2.XOMachineSpec{
+				NetworkConfig: &infrastructurev1beta2.NetworkConfig{
+					Networks: []infrastructurev1beta2.Network{{NetworkID: "net-1"}, {Name: "storage"}},
+				},
+			},
+		}
+		scheme := runtime.NewScheme()
+		Expect(infrastructurev1beta2.AddToScheme(scheme)).To(Succeed())
+		fakeClient = fake.NewClientBuilder().
+			WithScheme(scheme).
+			WithStatusSubresource(xoMachine).
+			WithObjects(xoMachine).
+			Build()
+	})
+
+	createVM := func() (*payloads.VM, error) {
+		return CreateVM(ctx, fakeClient, xoClient, xoMachine, poolID, uuid.Must(uuid.NewV4()),
+			"#cloud-config", nil, vmName, "", nil)
+	}
+
+	It("creates the VM with one VIF per network, in order", func() {
+		mockVM.EXPECT().GetAll(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
+		mockV1.EXPECT().
+			GetNetwork(xoclient.Network{NameLabel: "storage", PoolId: poolID.String()}).
+			Return(&xoclient.Network{Id: "net-2"}, nil)
+		var params *payloads.CreateVMParams
+		mockVM.EXPECT().Create(gomock.Any(), poolID, gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ uuid.UUID, p *payloads.CreateVMParams) (*payloads.VM, error) {
+				params = p
+				return &payloads.VM{ID: uuid.Must(uuid.NewV4()), NameLabel: vmName}, nil
+			})
+
+		_, err := createVM()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(params.VIFs).To(Equal([]payloads.VIFParams{
+			{Device: ptr.To("0"), Network: ptr.To("net-1")},
+			{Device: ptr.To("1"), Network: ptr.To("net-2")},
+		}))
+	})
+
+	It("does not create the VM when a network cannot be resolved", func() {
+		mockVM.EXPECT().GetAll(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
+		mockV1.EXPECT().GetNetwork(gomock.Any()).Return(nil, errors.New("no such network"))
+		mockVM.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+		vm, err := createVM()
+		Expect(err).To(MatchError(ContainSubstring(`networks[1]: network "storage" not found`)))
+		Expect(vm).To(BeNil())
+
+		stored := &infrastructurev1beta2.XOMachine{}
+		Expect(fakeClient.Get(ctx, client.ObjectKeyFromObject(xoMachine), stored)).To(Succeed())
+		ready := meta.FindStatusCondition(stored.Status.Conditions, "Ready")
+		Expect(ready).NotTo(BeNil())
+		Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+		Expect(ready.Reason).To(Equal("NetworkNotFound"))
+		Expect(ready.Message).To(ContainSubstring("storage"))
+	})
+
+	It("adopts an existing VM without resolving its networks", func() {
+		existing := &payloads.VM{ID: uuid.Must(uuid.NewV4()), NameLabel: vmName, NameDescription: vmMarker(xoMachine)}
+		mockVM.EXPECT().GetAll(gomock.Any(), gomock.Any(), gomock.Any()).Return([]*payloads.VM{existing}, nil)
+		mockV1.EXPECT().GetNetwork(gomock.Any()).Return(nil, errors.New("no such network")).Times(0)
+
+		vm, err := createVM()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(vm.ID).To(Equal(existing.ID))
 	})
 })
 
