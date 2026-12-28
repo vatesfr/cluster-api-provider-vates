@@ -60,8 +60,6 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 	v1Client := xoClient.Client.V1Client()
 	v1Concrete, v1Ok := v1Client.(*xoclient.Client)
 
-	addVIFsToParams(ctx, xoMachine, v1Client, createParams, poolID)
-
 	// Idempotency first. A previous reconcile may have created this VM and then
 	// lost the result: the API can create the VM and still answer with an error
 	// (the bare-task/unmarshal quirk handled below), or the providerID write can
@@ -71,6 +69,14 @@ func CreateVM(ctx context.Context, c client.Client, xoClient *xok8scommon.XoClie
 	// orphan this provider used to leak (see CAVP/NEXT.md). Adopting a VM with
 	// the same name, not owned by another machine, is what closes that.
 	vm, foreign := findAdoptableVM(ctx, xoClient, vmName, marker)
+	if vm == nil {
+		// Only a VM about to be created needs its networks: an adopted one
+		// already has its VIFs. A network that does not resolve stops the
+		// creation, or the node would come up Ready without that interface.
+		if err := addVIFsToParams(ctx, xoMachine, v1Client, createParams, poolID); err != nil {
+			return nil, WithConditionUpdate(ctx, c, xoMachine, err, metav1.ConditionFalse, "NetworkNotFound")
+		}
+	}
 	if vm == nil && foreign > 0 && onDuplicateName != nil {
 		onDuplicateName(vmName, foreign)
 	}
@@ -206,16 +212,17 @@ func buildCreateParams(templateID uuid.UUID, vmName string, cloudConfig string, 
 	return createParams
 }
 
-func addVIFsToParams(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine, v1Client xoclient.XOClient, createParams *payloads.CreateVMParams, poolID uuid.UUID) {
+// addVIFsToParams adds one VIF per network of the machine, in order. It fails on
+// the first network that cannot be resolved.
+func addVIFsToParams(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine, v1Client xoclient.XOClient, createParams *payloads.CreateVMParams, poolID uuid.UUID) error {
 	logger := log.FromContext(ctx)
 	if xoMachine.Spec.NetworkConfig == nil || len(xoMachine.Spec.NetworkConfig.Networks) == 0 {
-		return
+		return nil
 	}
 	for i, netConfig := range xoMachine.Spec.NetworkConfig.Networks {
 		networkID, err := ResolveNetworkID(v1Client, netConfig, poolID)
 		if err != nil {
-			logger.Error(err, "Failed to resolve network for VM creation", "network", netConfig.Name)
-			continue
+			return fmt.Errorf("spec.networkConfig.networks[%d]: %w", i, err)
 		}
 		device := fmt.Sprintf("%d", i)
 		createParams.VIFs = append(createParams.VIFs, payloads.VIFParams{
@@ -224,6 +231,7 @@ func addVIFsToParams(ctx context.Context, xoMachine *infrastructurev1beta2.XOMac
 		})
 		logger.Info("Adding VIF to VM creation params", "network", networkID, "device", device)
 	}
+	return nil
 }
 
 func resizeDiskIfNeeded(ctx context.Context, xoMachine *infrastructurev1beta2.XOMachine, vm *payloads.VM, v1Client xoclient.XOClient, v1Concrete *xoclient.Client, v1Ok bool) {
