@@ -13,7 +13,6 @@
 ### vm_ops.go
 
 - **ProviderID dans Spec + Status sans re-fetch entre les deux** (l.137-148) — conflit potentiel.
-- **Erreurs de résolution réseau silencieuses** (l.59-62) — `continue` sans erreur, VM créée avec moins de VIFs que demandé.
 - **Orphelin XO si `c.Update()` ou `Status().Update()` échoue** après `CreateVM` (l.137-148) — VM existe dans XO mais pas dans K8s.
 
 ### cloud_config.go
